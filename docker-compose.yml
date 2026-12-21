@@ -1,0 +1,106 @@
+# UNIVO.AI Production-Ready Docker Compose Stack
+# Includes MySQL, MinIO S3 object storage for file uploads, FastAPI + Socket.IO backend, and Nginx React frontend.
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: univo-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-123456789}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-univo_db}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  # Docker MinIO S3-compatible service dedicated to file & ZIP archive uploads
+  minio:
+    image: minio/minio:latest
+    container_name: univo-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:-univo-minio}
+      MINIO_ROOT_PASSWORD: ${STORAGE_SECRET_KEY:-univo-minio-secret}
+    ports:
+      - "${MINIO_API_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot helper container that creates the upload bucket in MinIO automatically
+  minio-init:
+    image: minio/mc:latest
+    container_name: univo-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set univo http://minio:9000 ${STORAGE_ACCESS_KEY:-univo-minio} ${STORAGE_SECRET_KEY:-univo-minio-secret};
+      /usr/bin/mc mb --ignore-existing univo/${STORAGE_BUCKET:-univo-files};
+      exit 0;
+      "
+
+  backend:
+    build:
+      context: ./Backend
+    container_name: univo-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      DATABASE_URL: mysql+pymysql://root:${MYSQL_ROOT_PASSWORD:-123456789}@db:3306/${MYSQL_DATABASE:-univo_db}
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-univo-files}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-univo-minio}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-univo-minio-secret}
+      STORAGE_SECURE: ${STORAGE_SECURE:-false}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-secret}
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-100}
+      MAX_ZIP_ENTRIES: ${MAX_ZIP_ENTRIES:-500}
+      MAX_EXTRACTED_SIZE_MB: ${MAX_EXTRACTED_SIZE_MB:-500}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - uploads_data:/app/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./univo-ai
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_SOCKET_URL: ${VITE_SOCKET_URL:-}
+    container_name: univo-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+
+volumes:
+  mysql_data:
+  minio_data:
+  uploads_data:

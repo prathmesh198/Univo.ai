@@ -1,0 +1,2 @@
+# Root requirements file pointing to the Python backend dependencies
+-r Backend/requirements.txt

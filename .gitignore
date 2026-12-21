@@ -1,0 +1,16 @@
+# Python & Backend
+Backend/venv/
+Backend/.env
+Backend/uploads/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Frontend
+univo-ai/node_modules/
+univo-ai/dist/
+
+# Environment secrets & OS files
+.env
+.DS_Store
+Thumbs.db
