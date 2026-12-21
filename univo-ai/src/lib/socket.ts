@@ -7,7 +7,11 @@
 import { io, type Socket } from 'socket.io-client'
 
 let socketInstance: Socket | null = null
-const SOCKET_URL = ((import.meta as any).env?.VITE_SOCKET_URL || (import.meta as any).env?.VITE_API_URL || '').replace(/\/$/, '')
+const DEFAULT_PROD_SOCKET = 'https://univo-ai-backend.onrender.com'
+const envSocketUrl = (import.meta as any).env?.VITE_SOCKET_URL ?? (import.meta as any).env?.VITE_API_URL
+const SOCKET_URL = (
+  envSocketUrl !== undefined ? envSocketUrl : (import.meta as any).env?.PROD ? DEFAULT_PROD_SOCKET : ''
+).replace(/\/$/, '')
 
 /** Return or create the shared Socket.IO client instance. */
 export function getSocket(): Socket {

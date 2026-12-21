@@ -4,7 +4,11 @@
  */
 
 const TOKEN_KEY = 'univo_token'
-const API_BASE = ((import.meta as any).env?.VITE_API_URL || '').replace(/\/$/, '')
+const DEFAULT_PROD_API = 'https://univo-ai-backend.onrender.com'
+const envApiUrl = (import.meta as any).env?.VITE_API_URL
+const API_BASE = (
+  envApiUrl !== undefined ? envApiUrl : (import.meta as any).env?.PROD ? DEFAULT_PROD_API : ''
+).replace(/\/$/, '')
 
 export interface UserSession {
   id: number
