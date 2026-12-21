@@ -57,7 +57,12 @@ export async function apiRequest<T = any>(
     headers.Authorization = `Bearer ${token}`
   }
 
-  const res = await fetch(buildApiUrl(path), { ...options, headers })
+  let res: Response
+  try {
+    res = await fetch(buildApiUrl(path), { ...options, headers })
+  } catch {
+    throw new Error('Unable to connect to backend server. If on Render free tier, wait 20-30s for it to wake up and try again.')
+  }
   const data = await res.json().catch(() => ({}))
 
   if (!res.ok) {
